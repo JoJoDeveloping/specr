@@ -45,6 +45,12 @@ pub fn auto_derive(mut ast: syn::File) -> syn::File {
         for t in OBJ_TRAITS {
             add_derive_attr(t, attrs);
         }
+
+        if attrs.iter().any(is_special_serde) {
+            remove_special_serde(attrs);
+            attrs.push(serde_attr_remote_self());
+            add_derive_attr("libspecr::SpecialSerde", attrs);
+        }
     }
 
     ast
@@ -77,6 +83,24 @@ fn remove_no_obj(attrs: &mut Vec<Attribute>) {
     _ = mem::replace(attrs, owned_attrs);
 }
 
+
+/// checks if this attribute is `#[special_serde]`
+fn is_special_serde(attr: &Attribute) -> bool {
+    let Meta::Path(path) = &attr.meta else {
+        return false 
+    };
+
+    format!("{}", path.to_token_stream()) == "special_serde"
+}
+
+
+/// removes `#[special_serde]`
+fn remove_special_serde(attrs: &mut Vec<Attribute>) {
+    let owned_attrs = mem::replace(attrs, vec![]);
+    let owned_attrs = owned_attrs.into_iter().filter(|a| !is_special_serde(a)).collect::<Vec<_>>();
+    _ = mem::replace(attrs, owned_attrs);
+}
+
 /// adds `#[derive(t)]` to `attrs`, if it's missing.
 fn add_derive_attr(t: &str, attrs: &mut Vec<Attribute>) {
     if !contains_derive_attr(t, attrs) {
@@ -101,6 +125,17 @@ fn derive_attr(t: &str) -> Attribute {
     // Attributes can not be parsed in of itself,
     // but only as prefix to some Item.
     let code = quote! { #[derive(#path)] struct X; };
+    let Item::Struct(item) = parse2(code).unwrap() else {
+        unreachable!()
+    };
+    item.attrs[0].clone()
+}
+
+/// generates `#[serde(remote = "Self")]`
+fn serde_attr_remote_self() -> Attribute {
+    // Attributes can not be parsed in of itself,
+    // but only as prefix to some Item.
+    let code = quote! { #[serde(remote = "Self")] struct X; };
     let Item::Struct(item) = parse2(code).unwrap() else {
         unreachable!()
     };

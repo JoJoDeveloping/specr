@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::mem;
 use std::any::Any;
 use std::collections::HashSet;
@@ -7,7 +8,9 @@ use crate::*;
 // mark_and_sweep won't cleanup, if you didn't allocate at least LEEWAY_MEMORY bytes since the last cleanup.
 const LEEWAY_MEMORY : usize = 1000 * 1000; // 1MB
 
-pub type GcBox = Box<dyn GcCompat>;
+pub struct GcBoxContent<T: ?Sized>(Cell<Option<u64>>, T);
+
+pub type GcBox = Box<GcBoxContent<dyn GcCompat>>;
 pub struct GcState {
     data: Vec<Option<GcBox>>,
 
@@ -40,7 +43,7 @@ impl GcState {
     }
 
     pub fn alloc<T: GcCompat>(&mut self, t: T) -> usize {
-        let obj: Box<dyn GcCompat> = Box::new(t);
+        let obj: Box<GcBoxContent<dyn GcCompat>> = Box::new(GcBoxContent(Cell::new(None), t));
         let idx = match self.nones.pop() {
             Some(i) => i,
             None => {
@@ -57,9 +60,9 @@ impl GcState {
     }
 
     fn get_ref(&self, i: usize) -> &dyn GcCompat {
-        let x: &Box<dyn GcCompat> = self.data[i].as_ref().expect("invalid get");
+        let x: &Box<GcBoxContent<dyn GcCompat>> = self.data[i].as_ref().expect("invalid get");
 
-        (*x).as_ref()
+        &(*x).1
     }
 
     pub fn get_ref_typed<T: GcCompat>(&self, i: usize) -> &T {
@@ -67,6 +70,14 @@ impl GcState {
         let x: &T = x.downcast_ref::<T>().expect("type error");
 
         x
+    }
+
+    pub fn get_ref_typed_and_hash<T: GcCompat>(&self, i: usize) -> (&T, &Cell<Option<u64>>) {
+        let data: &Box<GcBoxContent<dyn GcCompat>> = self.data[i].as_ref().expect("invalid get");
+        let x = &(*data).1;
+        let x: &T = x.as_any().downcast_ref::<T>().expect("type error");
+
+        (x, &data.0)
     }
 
     #[allow(unused)]

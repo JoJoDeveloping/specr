@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::marker::PhantomData;
 use std::collections::HashSet;
 
@@ -41,12 +42,25 @@ impl<T: GcCompat> GcCow<T> {
         self.call_ref_unchecked(|o| o.clone())
     }
 
+    /// Gets the index.
+    pub(crate) fn index(self) -> usize {
+        self.idx
+    }
+
     /// will fail, if `f` manipulates GC_STATE.
     pub(crate) fn call_ref_unchecked<O>(self, f: impl FnOnce(&T) -> O) -> O {
         with_gc(|st| {
             let x = st.get_ref_typed::<T>(self.idx);
 
             f(x)
+        })
+    }
+
+    /// will fail, if `f` manipulates GC_STATE.
+    pub(crate) fn call_ref_unchecked_with_hash<O>(self, f: impl FnOnce(&T, &Cell<Option<u64>>) -> O) -> O {
+        with_gc(|st| {
+            let x = st.get_ref_typed_and_hash::<T>(self.idx);
+            f(x.0, x.1)
         })
     }
 

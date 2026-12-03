@@ -3,3 +3,4 @@ pub mod newtypes;
 // Serde implementations that do something more complicated, for
 // "essential" types.
 pub mod essentials;
+pub mod dag;

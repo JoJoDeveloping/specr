@@ -15,6 +15,7 @@
 // Re-export the derive macro so reverse dependencies can use it
 // without directly depending on gccompat_derive.
 pub use gccompat_derive::GcCompat;
+pub use gccompat_derive::SpecialSerde;
 
 mod int;
 pub use int::*;
@@ -71,6 +72,7 @@ mod obj;
 use obj::*;
 
 mod serde;
+pub use serde::dag::*;
 
 #[doc(hidden)]
 pub mod hidden {
